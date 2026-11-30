@@ -1,8 +1,8 @@
 {
-  "version": "2.6.3",
-  "tip": "blah",
+  "version": "2.7.0",
+  "tip": "allata good games",
   "list": [
-    "added Bloons TD 6 (port) pretty buggy beta though keep in mind",
-    "fixed youtube and soundcloud and other proxy issues."
+    "added 6+ games (some are laggy cause the porters dont optimize jack)", 
+    "made proxy more reliable and one in a krillon works"
   ]
 }
