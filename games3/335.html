@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <base href="https://cdn.jsdelivr.net/gh/SomeRandomFella/fiveh-web@5e78f253ad581ef45895a3267a993f28e45fc87a/">
+  <title>Unity WebGL Player | Five Hearts under One Roof</title>
+  <style>
+    body { margin: 0; background: black; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #status { position: fixed; top: 0; left: 1em; color: white; z-index: 2; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" width="960" height="600" tabindex="-1"></canvas>
+  <p id="status" role="status">Loading game…</p>
+  <script src="chunk-manifest.js"></script>
+  <script src="Build/FiveHeartsUnderOneRoofWeb.loader.js"></script>
+  <script>
+    const statusLine = document.getElementById('status');
+    const assetURL = path => new URL(path, document.baseURI).href;
+
+    async function assemble(path, mime, signal) {
+      const entry = GAME_CHUNKS[path];
+      const parts = [];
+      for (const [index, part] of entry.parts.entries()) {
+        const expected = Math.min(entry.chunkSize, entry.size - index * entry.chunkSize);
+        const mirror = new URL(part, 'https://raw.githubusercontent.com/SomeRandomFella/fiveh-web/5e78f253ad581ef45895a3267a993f28e45fc87a/').href;
+        let bytes;
+        const failures = [];
+        for (const url of [assetURL(part), mirror]) {
+          try {
+            const response = await fetch(url, { signal, cache: 'no-store' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            bytes = await response.arrayBuffer();
+            if (bytes.byteLength !== expected) throw new Error('expected ' + expected + ' bytes, received ' + bytes.byteLength);
+            break;
+          } catch (error) {
+            if (signal?.aborted) throw error;
+            failures.push(new URL(url).hostname + ': ' + (error.message || error));
+            if (url === mirror) throw new Error(part + ' (' + failures.join(', ') + ')');
+          }
+        }
+        parts.push(bytes);
+      }
+      return new Blob(parts, { type: mime });
+    }
+
+    // This build exposes its video bridge when it creates its player.
+    Object.defineProperty(window, '__WebVideo', {
+      configurable: true,
+      set(bridge) {
+        Object.defineProperty(window, '__WebVideo', { value: bridge, configurable: true, writable: true });
+        const setSource = bridge.setSource.bind(bridge);
+        let pending, activeURL, activePath;
+        bridge.setSource = async function (source) {
+          pending?.abort();
+          const url = new URL(source, document.baseURI).href;
+          const path = url.startsWith(document.baseURI) ? url.slice(document.baseURI.length) : '';
+          if (activePath === path && activeURL) return setSource(activeURL);
+          const previous = activeURL;
+          activeURL = activePath = null;
+          if (previous) URL.revokeObjectURL(previous);
+          if (!Object.hasOwn(GAME_CHUNKS, path)) return setSource(url);
+
+          const request = new AbortController();
+          pending = request;
+          bridge.element.removeAttribute('src');
+          bridge.element.load();
+          try {
+            const blob = await assemble(path, 'video/mp4', request.signal);
+            if (request.signal.aborted) return;
+            activeURL = URL.createObjectURL(blob);
+            activePath = path;
+            setSource(activeURL);
+          } catch (error) {
+            if (request.signal.aborted) return;
+            bridge.state = bridge.kERROR;
+            statusLine.textContent = 'Video loading failed: ' + error.message;
+          }
+        };
+      }
+    });
+
+    async function startGame() {
+      if (!window.GAME_CHUNKS || !window.createUnityInstance) throw new Error('Could not load the CDN manifest or Unity loader.');
+      const build = 'Build/FiveHeartsUnderOneRoofWeb';
+      const [data, wasm] = await Promise.all([
+        assemble(build + '.data', 'application/octet-stream'),
+        assemble(build + '.wasm', 'application/wasm')
+      ]);
+      const dataUrl = URL.createObjectURL(data);
+      const codeUrl = URL.createObjectURL(wasm);
+      try {
+        await createUnityInstance(document.getElementById('unity-canvas'), {
+          dataUrl, codeUrl,
+          frameworkUrl: assetURL(build + '.framework.js'),
+          streamingAssetsUrl: assetURL('StreamingAssets'),
+          companyName: 'Storytaco',
+          productName: 'Five Hearts under One Roof',
+          productVersion: '1.6.0'
+        });
+        if (statusLine.textContent === 'Loading game…') statusLine.textContent = '';
+      } finally {
+        URL.revokeObjectURL(dataUrl);
+        URL.revokeObjectURL(codeUrl);
+      }
+    }
+    startGame().catch(error => { statusLine.textContent = 'Game loading failed: ' + (error.message || error); });
+  </script>
+</body>
+</html>

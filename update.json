@@ -1,8 +1,8 @@
 {
-  "version": "2.7.0",
-  "tip": "allata good games",
+  "version": "2.7.1",
+  "tip": "fixed gladdihopper and new games",
   "list": [
-    "added 6+ games (some are laggy cause the porters dont optimize jack)", 
-    "made proxy more reliable and one in a krillon works"
+    "added FIVE HEARTS UNDER ONE ROOF and cry of fear",
+    "fixed gladdihoppers"
   ]
 }
